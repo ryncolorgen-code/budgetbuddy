@@ -1,9 +1,13 @@
 import { useState, useEffect, useMemo } from "react"
-import { Search, Edit, Trash2, Filter } from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
+import { Search, Edit, Trash2, Filter, X, Calendar, DollarSign } from "lucide-react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Label } from "@/components/ui/label"
 import { budgetStorage } from "@/lib/storage"
 import { BudgetEntry } from "@shared/schema"
 import {
@@ -19,6 +23,10 @@ export default function History() {
   const [entries, setEntries] = useState<BudgetEntry[]>([])
   const [searchTerm, setSearchTerm] = useState("")
   const [activeFilter, setActiveFilter] = useState("all")
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([])
+  const [amountRange, setAmountRange] = useState({ min: "", max: "" })
+  const [dateRange, setDateRange] = useState({ start: "", end: "" })
 
   useEffect(() => {
     loadEntries()
@@ -31,6 +39,11 @@ export default function History() {
     )
     setEntries(sortedEntries)
   }
+
+  const availableCategories = useMemo(() => {
+    const categories = new Set(entries.map(entry => entry.category))
+    return Array.from(categories).sort()
+  }, [entries])
 
   const filteredEntries = useMemo(() => {
     let filtered = entries
@@ -63,8 +76,35 @@ export default function History() {
         break
     }
 
+    // Apply advanced filters
+    if (selectedCategories.length > 0) {
+      filtered = filtered.filter(entry => selectedCategories.includes(entry.category))
+    }
+
+    if (amountRange.min !== "") {
+      const minAmount = parseFloat(amountRange.min)
+      if (!isNaN(minAmount)) {
+        filtered = filtered.filter(entry => entry.amount >= minAmount)
+      }
+    }
+
+    if (amountRange.max !== "") {
+      const maxAmount = parseFloat(amountRange.max)
+      if (!isNaN(maxAmount)) {
+        filtered = filtered.filter(entry => entry.amount <= maxAmount)
+      }
+    }
+
+    if (dateRange.start !== "") {
+      filtered = filtered.filter(entry => entry.date >= dateRange.start)
+    }
+
+    if (dateRange.end !== "") {
+      filtered = filtered.filter(entry => entry.date <= dateRange.end)
+    }
+
     return filtered
-  }, [entries, searchTerm, activeFilter])
+  }, [entries, searchTerm, activeFilter, selectedCategories, amountRange, dateRange])
 
   const groupedEntries = useMemo(() => {
     return groupEntriesByDate(filteredEntries)
@@ -89,6 +129,27 @@ export default function History() {
     }
   }
 
+  const handleCategoryToggle = (category: string, checked: boolean) => {
+    if (checked) {
+      setSelectedCategories(prev => [...prev, category])
+    } else {
+      setSelectedCategories(prev => prev.filter(c => c !== category))
+    }
+  }
+
+  const clearAllFilters = () => {
+    setSearchTerm("")
+    setActiveFilter("all")
+    setSelectedCategories([])
+    setAmountRange({ min: "", max: "" })
+    setDateRange({ start: "", end: "" })
+    setShowAdvancedFilters(false)
+  }
+
+  const hasActiveAdvancedFilters = selectedCategories.length > 0 || 
+    amountRange.min !== "" || amountRange.max !== "" || 
+    dateRange.start !== "" || dateRange.end !== ""
+
   const filters = [
     { id: "all", label: "All" },
     { id: "income", label: "Income" },
@@ -112,19 +173,137 @@ export default function History() {
           />
         </div>
         
-        <div className="flex space-x-2 overflow-x-auto pb-2">
-          {filters.map((filter) => (
-            <Button
-              key={filter.id}
-              variant={activeFilter === filter.id ? "default" : "outline"}
-              size="sm"
-              onClick={() => setActiveFilter(filter.id)}
-              className="whitespace-nowrap"
-              data-testid={`filter-${filter.id}`}
-            >
-              {filter.label}
-            </Button>
-          ))}
+        <div className="flex items-center justify-between">
+          <div className="flex space-x-2 overflow-x-auto pb-2">
+            {filters.map((filter) => (
+              <Button
+                key={filter.id}
+                variant={activeFilter === filter.id ? "default" : "outline"}
+                size="sm"
+                onClick={() => setActiveFilter(filter.id)}
+                className="whitespace-nowrap"
+                data-testid={`filter-${filter.id}`}
+              >
+                {filter.label}
+              </Button>
+            ))}
+          </div>
+          
+          <div className="flex items-center space-x-2">
+            {(hasActiveAdvancedFilters || searchTerm || activeFilter !== "all") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={clearAllFilters}
+                data-testid="button-clear-filters"
+              >
+                <X className="h-3 w-3 mr-1" />
+                Clear
+              </Button>
+            )}
+            <Popover open={showAdvancedFilters} onOpenChange={setShowAdvancedFilters}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant={hasActiveAdvancedFilters ? "default" : "outline"}
+                  size="sm"
+                  data-testid="button-advanced-filters"
+                >
+                  <Filter className="h-3 w-3 mr-1" />
+                  Filters
+                  {hasActiveAdvancedFilters && (
+                    <Badge variant="secondary" className="ml-1 px-1 py-0 text-xs">
+                      {[
+                        selectedCategories.length > 0 ? "Categories" : "",
+                        amountRange.min || amountRange.max ? "Amount" : "",
+                        dateRange.start || dateRange.end ? "Date" : ""
+                      ].filter(Boolean).length}
+                    </Badge>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-80" align="end">
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Categories</Label>
+                    <div className="grid grid-cols-2 gap-2 max-h-32 overflow-y-auto">
+                      {availableCategories.map((category) => (
+                        <div key={category} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`category-${category}`}
+                            checked={selectedCategories.includes(category)}
+                            onCheckedChange={(checked) => handleCategoryToggle(category, checked as boolean)}
+                            data-testid={`checkbox-category-${category}`}
+                          />
+                          <Label
+                            htmlFor={`category-${category}`}
+                            className="text-sm capitalize cursor-pointer"
+                          >
+                            {category}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Amount Range</Label>
+                    <div className="flex items-center space-x-2">
+                      <div className="relative flex-1">
+                        <DollarSign className="absolute left-2 top-1/2 transform -translate-y-1/2 text-muted-foreground h-3 w-3" />
+                        <Input
+                          type="number"
+                          placeholder="Min"
+                          value={amountRange.min}
+                          onChange={(e) => setAmountRange(prev => ({ ...prev, min: e.target.value }))}
+                          className="pl-7"
+                          data-testid="input-amount-min"
+                        />
+                      </div>
+                      <span className="text-muted-foreground">to</span>
+                      <div className="relative flex-1">
+                        <DollarSign className="absolute left-2 top-1/2 transform -translate-y-1/2 text-muted-foreground h-3 w-3" />
+                        <Input
+                          type="number"
+                          placeholder="Max"
+                          value={amountRange.max}
+                          onChange={(e) => setAmountRange(prev => ({ ...prev, max: e.target.value }))}
+                          className="pl-7"
+                          data-testid="input-amount-max"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Date Range</Label>
+                    <div className="flex items-center space-x-2">
+                      <div className="relative flex-1">
+                        <Calendar className="absolute left-2 top-1/2 transform -translate-y-1/2 text-muted-foreground h-3 w-3" />
+                        <Input
+                          type="date"
+                          value={dateRange.start}
+                          onChange={(e) => setDateRange(prev => ({ ...prev, start: e.target.value }))}
+                          className="pl-7"
+                          data-testid="input-date-start"
+                        />
+                      </div>
+                      <span className="text-muted-foreground">to</span>
+                      <div className="relative flex-1">
+                        <Calendar className="absolute left-2 top-1/2 transform -translate-y-1/2 text-muted-foreground h-3 w-3" />
+                        <Input
+                          type="date"
+                          value={dateRange.end}
+                          onChange={(e) => setDateRange(prev => ({ ...prev, end: e.target.value }))}
+                          className="pl-7"
+                          data-testid="input-date-end"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
         </div>
       </div>
 
