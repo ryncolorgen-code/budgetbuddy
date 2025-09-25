@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react"
-import { ChevronLeft, ChevronRight, Download, FileText } from "lucide-react"
+import { ChevronLeft, ChevronRight, Download, FileText, BarChart3 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { budgetStorage } from "@/lib/storage"
 import { BudgetEntry } from "@shared/schema"
-import { createCategoryChart, createDailyChart, destroyChart } from "@/lib/charts"
+import { createCategoryChart, createDailyChart, createWeeklyChart, createYearlyChart, destroyChart } from "@/lib/charts"
 import {
   formatCurrency,
   getMonthStart,
@@ -23,10 +24,11 @@ export default function Reports() {
   const { toast } = useToast()
   const [currentDate, setCurrentDate] = useState(new Date())
   const [monthlyEntries, setMonthlyEntries] = useState<BudgetEntry[]>([])
+  const [chartView, setChartView] = useState<"daily" | "weekly" | "yearly">("daily")
   const categoryChartRef = useRef<HTMLCanvasElement>(null)
-  const dailyChartRef = useRef<HTMLCanvasElement>(null)
+  const timeChartRef = useRef<HTMLCanvasElement>(null)
   const categoryChartInstance = useRef<Chart | null>(null)
-  const dailyChartInstance = useRef<Chart | null>(null)
+  const timeChartInstance = useRef<Chart | null>(null)
 
   useEffect(() => {
     loadMonthlyData()
@@ -36,9 +38,9 @@ export default function Reports() {
     initializeCharts()
     return () => {
       destroyChart(categoryChartInstance.current)
-      destroyChart(dailyChartInstance.current)
+      destroyChart(timeChartInstance.current)
     }
-  }, [monthlyEntries])
+  }, [monthlyEntries, chartView])
 
   const loadMonthlyData = () => {
     const monthStart = getMonthStart(currentDate)
@@ -50,14 +52,31 @@ export default function Reports() {
   const initializeCharts = () => {
     // Destroy existing charts
     destroyChart(categoryChartInstance.current)
-    destroyChart(dailyChartInstance.current)
+    destroyChart(timeChartInstance.current)
+
+    // Get data based on chart view for time charts
+    let timeChartEntries = monthlyEntries
+    if (chartView === "weekly" || chartView === "yearly") {
+      timeChartEntries = budgetStorage.getAllEntries()
+    }
 
     // Create new charts
     if (categoryChartRef.current) {
+      // Category chart always uses monthly data to stay consistent with monthly stats
       categoryChartInstance.current = createCategoryChart(categoryChartRef.current, monthlyEntries)
     }
-    if (dailyChartRef.current) {
-      dailyChartInstance.current = createDailyChart(dailyChartRef.current, monthlyEntries)
+    if (timeChartRef.current) {
+      switch (chartView) {
+        case "daily":
+          timeChartInstance.current = createDailyChart(timeChartRef.current, monthlyEntries)
+          break
+        case "weekly":
+          timeChartInstance.current = createWeeklyChart(timeChartRef.current, timeChartEntries)
+          break
+        case "yearly":
+          timeChartInstance.current = createYearlyChart(timeChartRef.current, timeChartEntries)
+          break
+      }
     }
   }
 
@@ -220,14 +239,29 @@ export default function Reports() {
         </CardContent>
       </Card>
 
-      {/* Daily Spending Trend */}
+      {/* Time-based Spending Trend */}
       <Card className="shadow-sm">
-        <CardHeader>
-          <CardTitle>Income vs Expenses Trend</CardTitle>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle>Income vs Expenses Trend</CardTitle>
+            <div className="flex items-center space-x-2">
+              <BarChart3 className="h-4 w-4 text-muted-foreground" />
+              <Select value={chartView} onValueChange={(value: "daily" | "weekly" | "yearly") => setChartView(value)}>
+                <SelectTrigger className="w-32" data-testid="select-chart-view">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="daily">Daily</SelectItem>
+                  <SelectItem value="weekly">Weekly</SelectItem>
+                  <SelectItem value="yearly">Yearly</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="chart-container">
-            <canvas ref={dailyChartRef} data-testid="chart-daily"></canvas>
+            <canvas ref={timeChartRef} data-testid={`chart-${chartView}`}></canvas>
           </div>
         </CardContent>
       </Card>
