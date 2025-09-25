@@ -1,9 +1,10 @@
-import { BudgetEntry, InsertBudgetEntry, Settings } from "@shared/schema";
+import { BudgetEntry, InsertBudgetEntry, Settings, BudgetGoal, InsertBudgetGoal } from "@shared/schema";
 import { nanoid } from "nanoid";
 
 const STORAGE_KEYS = {
   ENTRIES: "budget_entries",
-  SETTINGS: "app_settings"
+  SETTINGS: "app_settings",
+  GOALS: "budget_goals"
 } as const;
 
 export class BudgetStorage {
@@ -82,10 +83,20 @@ export class BudgetStorage {
   getSettings(): Settings {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      return data ? JSON.parse(data) : { theme: "light", currency: "USD", dateFormat: "MM/dd/yyyy" };
+      return data ? JSON.parse(data) : { 
+        theme: "light", 
+        currency: "USD", 
+        dateFormat: "MM/dd/yyyy",
+        enableGoalNotifications: true
+      };
     } catch (error) {
       console.error("Failed to load settings:", error);
-      return { theme: "light", currency: "USD", dateFormat: "MM/dd/yyyy" };
+      return { 
+        theme: "light", 
+        currency: "USD", 
+        dateFormat: "MM/dd/yyyy",
+        enableGoalNotifications: true
+      };
     }
   }
 
@@ -99,14 +110,15 @@ export class BudgetStorage {
     }
   }
 
-  exportData(): { entries: BudgetEntry[], settings: Settings } {
+  exportData(): { entries: BudgetEntry[], settings: Settings, goals: BudgetGoal[] } {
     return {
       entries: this.getAllEntries(),
-      settings: this.getSettings()
+      settings: this.getSettings(),
+      goals: this.getAllGoals()
     };
   }
 
-  importData(data: { entries?: BudgetEntry[], settings?: Settings }): void {
+  importData(data: { entries?: BudgetEntry[], settings?: Settings, goals?: BudgetGoal[] }): void {
     try {
       if (data.entries) {
         this.saveAllEntries(data.entries);
@@ -114,14 +126,83 @@ export class BudgetStorage {
       if (data.settings) {
         localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data.settings));
       }
+      if (data.goals) {
+        this.saveAllGoals(data.goals);
+      }
     } catch (error) {
       console.error("Failed to import data:", error);
+    }
+  }
+
+  // Budget Goals methods
+  getAllGoals(): BudgetGoal[] {
+    try {
+      const data = localStorage.getItem(STORAGE_KEYS.GOALS);
+      return data ? JSON.parse(data) : [];
+    } catch (error) {
+      console.error("Failed to load goals:", error);
+      return [];
+    }
+  }
+
+  saveGoal(goal: InsertBudgetGoal): BudgetGoal {
+    const now = new Date().toISOString();
+    const newGoal: BudgetGoal = {
+      ...goal,
+      id: nanoid(),
+      createdAt: now,
+      updatedAt: now
+    };
+
+    const goals = this.getAllGoals();
+    goals.push(newGoal);
+    this.saveAllGoals(goals);
+    return newGoal;
+  }
+
+  updateGoal(id: string, updates: Partial<InsertBudgetGoal>): BudgetGoal | null {
+    const goals = this.getAllGoals();
+    const index = goals.findIndex(goal => goal.id === id);
+    
+    if (index === -1) return null;
+
+    goals[index] = {
+      ...goals[index],
+      ...updates,
+      updatedAt: new Date().toISOString()
+    };
+
+    this.saveAllGoals(goals);
+    return goals[index];
+  }
+
+  deleteGoal(id: string): boolean {
+    const goals = this.getAllGoals();
+    const filteredGoals = goals.filter(goal => goal.id !== id);
+    
+    if (filteredGoals.length === goals.length) return false;
+    
+    this.saveAllGoals(filteredGoals);
+    return true;
+  }
+
+  getGoalsByType(type: "daily" | "monthly"): BudgetGoal[] {
+    const goals = this.getAllGoals();
+    return goals.filter(goal => goal.type === type);
+  }
+
+  private saveAllGoals(goals: BudgetGoal[]): void {
+    try {
+      localStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(goals));
+    } catch (error) {
+      console.error("Failed to save goals:", error);
     }
   }
 
   clearAllData(): void {
     localStorage.removeItem(STORAGE_KEYS.ENTRIES);
     localStorage.removeItem(STORAGE_KEYS.SETTINGS);
+    localStorage.removeItem(STORAGE_KEYS.GOALS);
   }
 }
 

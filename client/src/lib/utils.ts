@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import { BudgetEntry } from "@shared/schema"
+import { BudgetEntry, BudgetGoal } from "@shared/schema"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -134,4 +134,57 @@ export function getRelativeTimeString(date: string | Date): string {
   if (diffDays < 7) return `${diffDays} days ago`
   if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`
   return formatDate(dateObj)
+}
+
+// Budget Goal Utilities
+export function calculateGoalProgress(goal: BudgetGoal, entries: BudgetEntry[]): {
+  spent: number
+  remaining: number
+  percentage: number
+  isOverBudget: boolean
+} {
+  const now = new Date()
+  let relevantEntries: BudgetEntry[] = []
+
+  if (goal.type === "daily") {
+    const today = getTodayString()
+    relevantEntries = entries.filter(entry => entry.date === today && entry.type === "expense")
+  } else if (goal.type === "monthly") {
+    const monthStart = getMonthStart(now)
+    const monthEnd = getMonthEnd(now)
+    relevantEntries = entries.filter(entry => 
+      entry.date >= monthStart && 
+      entry.date <= monthEnd && 
+      entry.type === "expense"
+    )
+  }
+
+  // Filter by category if goal has a specific category
+  if (goal.category && goal.category !== "total") {
+    relevantEntries = relevantEntries.filter(entry => entry.category === goal.category)
+  }
+
+  const spent = relevantEntries.reduce((total, entry) => total + entry.amount, 0)
+  const remaining = Math.max(0, goal.amount - spent)
+  const percentage = goal.amount > 0 ? Math.min(100, (spent / goal.amount) * 100) : 0
+  const isOverBudget = spent > goal.amount
+
+  return {
+    spent,
+    remaining,
+    percentage,
+    isOverBudget
+  }
+}
+
+export function getGoalStatus(goal: BudgetGoal, entries: BudgetEntry[]): "safe" | "warning" | "danger" {
+  const { percentage } = calculateGoalProgress(goal, entries)
+  
+  if (percentage >= 100) return "danger"
+  if (percentage >= 80) return "warning"
+  return "safe"
+}
+
+export function formatGoalPeriod(type: "daily" | "monthly"): string {
+  return type === "daily" ? "Daily" : "Monthly"
 }

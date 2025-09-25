@@ -1,6 +1,6 @@
 import { useLocation } from "wouter"
 import { cn } from "@/lib/utils"
-import { Home, Plus, History, BarChart3 } from "lucide-react"
+import { Home, Plus, History, BarChart3, Target } from "lucide-react"
 
 export function BottomNavigation() {
   const [location, setLocation] = useLocation()
@@ -17,6 +17,12 @@ export function BottomNavigation() {
       path: "/add",
       icon: Plus,
       testId: "nav-add"
+    },
+    {
+      name: "Goals",
+      path: "/goals",
+      icon: Target,
+      testId: "nav-goals"
     },
     {
       name: "History",

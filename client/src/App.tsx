@@ -13,6 +13,7 @@ import Dashboard from "@/pages/dashboard";
 import AddEntry from "@/pages/add-entry";
 import History from "@/pages/history";
 import Reports from "@/pages/reports";
+import Goals from "@/pages/goals";
 import NotFound from "@/pages/not-found";
 
 function ThemeToggle() {
@@ -57,6 +58,7 @@ function AppRouter() {
           <Route path="/add" component={AddEntry} />
           <Route path="/history" component={History} />
           <Route path="/reports" component={Reports} />
+          <Route path="/goals" component={Goals} />
           <Route component={NotFound} />
         </Switch>
       </main>
